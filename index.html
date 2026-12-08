@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bashi Dental Clinic</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bashi Dental">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <h1>Bashi Dental Clinic</h1>
+  <p class="sub">Medicine Stock</p>
+  <input id="search" type="search" placeholder="Search medicines…" autocomplete="off">
+  <div class="chips" id="chips"></div>
+</header>
+<main id="list"></main>
+<p id="empty" class="empty" hidden></p>
+<footer>
+  <button id="exportBtn" class="ghost">⬆ Export backup</button>
+  <button id="importBtn" class="ghost">⬇ Import backup</button>
+  <input id="file" type="file" accept=".json,.txt,application/json,text/plain" hidden>
+</footer>
+<button id="addBtn" class="fab" aria-label="Add medicine">+</button>
+
+<dialog id="dlg">
+  <form id="form" method="dialog">
+    <h2 id="dlgTitle">Add medicine</h2>
+    <label>Name<input id="fName" required autocomplete="off"></label>
+    <label>Stock<input id="fStock" type="number" min="0" value="0" inputmode="numeric" required></label>
+    <label>Low-stock level<input id="fLow" type="number" min="0" value="5" inputmode="numeric" required></label>
+    <label>Expiry date (optional)<input id="fExp" type="date"></label>
+    <div class="row">
+      <button type="button" id="cancel" class="ghost">Cancel</button>
+      <button type="submit" class="primary">Save</button>
+    </div>
+  </form>
+</dialog>
+<div id="toast" role="status"></div>
+<script src="app.js"></script>
+</body>
+</html>
