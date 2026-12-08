@@ -1,10 +1,28 @@
-const KEY = 'bashi-medicines-v1';
+const KEY = 'bashi-data-v2';
+const OLD_KEY = 'bashi-medicines-v1'; // single-list version; migrated into Dental
+const SECTIONS = [
+  { id: 'dental', name: 'Dental', icon: '🦷' },
+  { id: 'cosmetics', name: 'Cosmetics', icon: '💄' },
+  { id: 'hair', name: 'Hair', icon: '💇' }
+];
 const $ = s => document.querySelector(s);
-let meds = load(), query = '', filter = 'all', editId = null;
+let data = load(), query = '', filter = 'all', editId = null;
+save();
 
-function load() { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; } }
-function save() { localStorage.setItem(KEY, JSON.stringify(meds)); }
+function load() {
+  let d = null;
+  try { d = JSON.parse(localStorage.getItem(KEY)); } catch {}
+  if (!d || typeof d !== 'object') {
+    d = {};
+    try { const old = JSON.parse(localStorage.getItem(OLD_KEY)); if (Array.isArray(old)) d.dental = old; } catch {}
+  }
+  for (const s of SECTIONS) if (!Array.isArray(d[s.id])) d[s.id] = [];
+  return d;
+}
+function save() { localStorage.setItem(KEY, JSON.stringify(data)); }
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const current = () => SECTIONS.find(s => s.id === location.hash.slice(1));
+const L = () => data[current().id];
 
 function daysLeft(exp) {
   if (!exp) return null;
@@ -26,21 +44,46 @@ function h(tag, props = {}, ...kids) {
 }
 
 function render() {
-  const lowN = meds.filter(isLow).length, expN = meds.filter(isExpiring).length;
-  const chips = [['all', `All (${meds.length})`], ['low', `Low stock (${lowN})`], ['exp', `Expiring (${expN})`]];
+  const sec = current();
+  $('#back').hidden = !sec;
+  $('#tools').hidden = !sec;
+  $('#addBtn').hidden = !sec;
+  $('#footer').hidden = !!sec;
+  $('#title').textContent = sec ? `${sec.icon} ${sec.name}` : 'Bashi Dental Clinic';
+  $('#sub').textContent = sec ? 'Bashi Dental Clinic' : 'Medicine Stock';
+  sec ? renderSection() : renderHome();
+}
+
+function renderHome() {
+  $('#empty').hidden = true;
+  $('#list').replaceChildren(...SECTIONS.map(s => {
+    const items = data[s.id], low = items.filter(isLow).length, exp = items.filter(isExpiring).length;
+    return h('a', { class: 'sec', href: '#' + s.id },
+      h('span', { class: 'ico', textContent: s.icon }),
+      h('div', {},
+        h('div', { class: 'nm', textContent: s.name }),
+        h('div', { class: 'sm' },
+          h('span', { textContent: `${items.length} item${items.length === 1 ? '' : 's'}` }),
+          low ? h('span', { class: 'badge red', textContent: `${low} low` }) : '',
+          exp ? h('span', { class: 'badge amber', textContent: `${exp} expiring` }) : '')),
+      h('span', { class: 'go', textContent: '›' }));
+  }));
+}
+
+function renderSection() {
+  const items = L();
+  const lowN = items.filter(isLow).length, expN = items.filter(isExpiring).length;
+  const chips = [['all', `All (${items.length})`], ['low', `Low stock (${lowN})`], ['exp', `Expiring (${expN})`]];
   $('#chips').replaceChildren(...chips.map(([k, label]) =>
     h('button', { class: 'chip' + (filter === k ? ' on' : ''), textContent: label, onclick: () => { filter = k; render(); } })));
-
   const q = query.trim().toLowerCase();
-  const shown = meds
+  const shown = items
     .filter(m => m.name.toLowerCase().includes(q))
     .filter(m => filter === 'all' || (filter === 'low' ? isLow(m) : isExpiring(m)))
     .sort((a, b) => a.name.localeCompare(b.name));
-
   $('#list').replaceChildren(...shown.map(card));
-  const empty = $('#empty');
-  empty.hidden = shown.length > 0;
-  empty.textContent = meds.length ? 'No medicines match.' : 'No medicines yet. Tap + to add one.';
+  $('#empty').hidden = shown.length > 0;
+  $('#empty').textContent = items.length ? 'No items match.' : 'No items yet. Tap + to add one.';
 }
 
 function card(m) {
@@ -64,18 +107,18 @@ function card(m) {
 }
 
 function adjust(id, delta) {
-  const m = meds.find(x => x.id === id);
+  const m = L().find(x => x.id === id);
   if (!m) return;
   m.stock = Math.max(0, m.stock + delta);
   save(); render();
 }
 function remove(m) {
-  if (confirm(`Delete "${m.name}"?`)) { meds = meds.filter(x => x.id !== m.id); save(); render(); }
+  if (confirm(`Delete "${m.name}"?`)) { data[current().id] = L().filter(x => x.id !== m.id); save(); render(); }
 }
 
 function openDialog(m) {
   editId = m ? m.id : null;
-  $('#dlgTitle').textContent = m ? 'Edit medicine' : 'Add medicine';
+  $('#dlgTitle').textContent = m ? 'Edit item' : 'Add item';
   $('#fName').value = m ? m.name : '';
   $('#fStock').value = m ? m.stock : 0;
   $('#fLow').value = m ? m.low : 5;
@@ -83,20 +126,22 @@ function openDialog(m) {
   $('#dlg').showModal();
 }
 $('#form').addEventListener('submit', () => {
-  const data = {
+  const v = {
     name: $('#fName').value.trim(),
     stock: Math.max(0, parseInt($('#fStock').value) || 0),
     low: Math.max(0, parseInt($('#fLow').value) || 0),
     expiry: $('#fExp').value || ''
   };
-  if (!data.name) return;
-  if (editId) Object.assign(meds.find(x => x.id === editId), data);
-  else meds.push({ id: uid(), ...data });
+  if (!v.name) return;
+  if (editId) Object.assign(L().find(x => x.id === editId), v);
+  else L().push({ id: uid(), ...v });
   save(); render();
 });
 $('#cancel').onclick = () => $('#dlg').close();
 $('#addBtn').onclick = () => openDialog(null);
 $('#search').oninput = e => { query = e.target.value; render(); };
+$('#back').onclick = () => { location.hash = ''; };
+window.addEventListener('hashchange', () => { query = ''; filter = 'all'; $('#search').value = ''; window.scrollTo(0, 0); render(); });
 
 function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
@@ -105,33 +150,43 @@ function toast(msg) {
 
 // ---- Backup: export (share to WhatsApp or download) and import ----
 $('#exportBtn').onclick = async () => {
-  if (!meds.length) return toast('Nothing to back up yet');
-  const json = JSON.stringify({ app: 'bashi-dental-clinic', exported: new Date().toISOString(), medicines: meds }, null, 2);
+  if (SECTIONS.every(s => !data[s.id].length)) return toast('Nothing to back up yet');
+  const json = JSON.stringify({ app: 'bashi-dental-clinic', version: 2, exported: new Date().toISOString(), sections: data }, null, 2);
   const name = `bashi-backup-${new Date().toISOString().slice(0, 10)}.json`;
   const file = new File([json], name, { type: 'text/plain' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file], title: 'Bashi Dental Clinic backup' }); return; }
     catch (e) { if (e.name === 'AbortError') return; }
   }
-  const a = h('a', { href: URL.createObjectURL(file), download: name });
-  a.click(); toast('Backup downloaded');
+  h('a', { href: URL.createObjectURL(file), download: name }).click();
+  toast('Backup downloaded');
 };
+const clean = list => (Array.isArray(list) ? list : []).filter(x => x && typeof x.name === 'string' && x.name.trim()).map(x => ({
+  id: uid(), name: x.name.trim(),
+  stock: Math.max(0, parseInt(x.stock) || 0),
+  low: Math.max(0, Number.isFinite(parseInt(x.low)) ? parseInt(x.low) : 5),
+  expiry: /^\d{4}-\d{2}-\d{2}$/.test(x.expiry || '') ? x.expiry : ''
+}));
 $('#importBtn').onclick = () => $('#file').click();
 $('#file').onchange = async e => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f) return;
   try {
     const parsed = JSON.parse(await f.text());
-    const list = Array.isArray(parsed) ? parsed : parsed.medicines;
-    if (!Array.isArray(list)) throw 0;
-    const clean = list.filter(x => x && typeof x.name === 'string' && x.name.trim()).map(x => ({
-      id: uid(), name: x.name.trim(),
-      stock: Math.max(0, parseInt(x.stock) || 0),
-      low: Math.max(0, Number.isFinite(parseInt(x.low)) ? parseInt(x.low) : 5),
-      expiry: /^\d{4}-\d{2}-\d{2}$/.test(x.expiry || '') ? x.expiry : ''
-    }));
-    if (!confirm(`Replace your current list (${meds.length}) with ${clean.length} medicines from this backup?`)) return;
-    meds = clean; save(); render(); toast('Backup restored');
+    if (parsed && parsed.sections && typeof parsed.sections === 'object') {
+      const next = {};
+      for (const s of SECTIONS) next[s.id] = clean(parsed.sections[s.id]);
+      const counts = SECTIONS.map(s => `${s.name} ${next[s.id].length}`).join(', ');
+      if (!confirm(`Replace ALL your lists with this backup (${counts})?`)) return;
+      data = next;
+    } else {
+      const list = Array.isArray(parsed) ? parsed : parsed.medicines; // old single-list backup
+      if (!Array.isArray(list)) throw 0;
+      const items = clean(list);
+      if (!confirm(`This is an old single-list backup. Replace your Dental list (${data.dental.length}) with ${items.length} items? Cosmetics and Hair stay unchanged.`)) return;
+      data.dental = items;
+    }
+    save(); render(); toast('Backup restored');
   } catch { toast('That file is not a valid backup'); }
 };
 
